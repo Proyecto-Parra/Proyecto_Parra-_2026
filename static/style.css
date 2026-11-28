@@ -933,3 +933,16 @@ body.dark-mode .objetivo-val {
     background-color: #660d0d !important;
     color: #f1b0b0 !important;
 }
+body.dark-mode .card-glosario {
+    background-color: #1e1e1e !important;
+    color: #e0e0e0 !important;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+}
+
+body.dark-mode .card-glosario h5 {
+    color: #90caf9 !important;
+}
+
+body.dark-mode .card-glosario p {
+    color: #b0bec5 !important;
+}
