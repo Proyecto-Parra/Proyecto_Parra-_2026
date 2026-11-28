@@ -1,4 +1,16 @@
 let equipoSeleccionado = "";
+let mesActivoGlobal = {
+    'novedades': 'Enero',
+    'adicionales-sj': 'Enero',
+    'adicionales-noa': 'Enero',
+    'adicionales-ban': 'Enero',
+    'proyectado': 'Enero'
+};
+
+const MESES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+];
 
 // Enlaces oficiales de Canva por equipo
 const CANVA_URLS = {
@@ -8,9 +20,8 @@ const CANVA_URLS = {
 };
 
 // ==========================================
-// 1. GESTIÓN DE NÓMINA DINÁMICA DESDE .ENV
+// 1. GESTIÓN DE NÓMINA DINÁMICA
 // ==========================================
-// Cargar la nómina del equipo seleccionado
 function cargarNomina() {
     const container = document.getElementById("nomina-container");
     if (!container) return;
@@ -32,7 +43,6 @@ function cargarNomina() {
     });
 }
 
-// Función auxiliar exclusiva para dibujar la tabla HTML con los datos recibidos
 function renderizarTablaNomina(container, listaData) {
     let html = `
         <table class="table table-striped table-bordered align-middle">
@@ -76,7 +86,6 @@ function cambiarPestana(nombrePestana, event) {
         event.currentTarget.classList.add('active');
     }
 
-    // Cargar nómina automáticamente al entrar a la pestaña 'nomina'
     if (nombrePestana === 'nomina') {
         const teamDisplay = document.getElementById("team-display");
         const equipoActual = (teamDisplay && teamDisplay.innerText.trim() !== "---") 
@@ -86,6 +95,10 @@ function cambiarPestana(nombrePestana, event) {
         if (equipoActual && equipoActual !== "---") {
             cargarNomina(equipoActual);
         }
+    } else if (nombrePestana === 'contactos') {
+        renderizarContactos();
+    } else if (['novedades', 'adicionales-sj', 'adicionales-noa', 'adicionales-ban', 'proyectado'].includes(nombrePestana)) {
+        inicializarSubpestanasMes(nombrePestana);
     }
 }
 
@@ -103,15 +116,8 @@ function cambiarSubpestanaCalidad(subpestana, event) {
     }
 }
 
-function cambiarMes(pestana, valorMes) {
-    console.log(`Cambio de mes en la pestaña ${pestana}: ${valorMes}`);
-    if (pestana === 'logueos') {
-        cargarReporte();
-    }
-}
-
 // ==========================================
-// 3. AUTENTICACIÓN Y ROLES
+// 3. AUTENTICACIÓN Y CONTROL DE VISTAS LÍDER VS EQUIPO
 // ==========================================
 function abrirLogin(nombreEquipo) {
     equipoSeleccionado = nombreEquipo;
@@ -133,7 +139,22 @@ function cerrarLogin() {
 }
 
 function actualizarPanelesLider(rol) {
-    const esLider = (rol === "lider");
+    // Normalizar a minúsculas para evaluar correctamente "lider", "LIDER" o "Líder"
+    const esLider = rol && rol.toLowerCase().includes("lider");
+
+    // Ocultar pestañas operativas en el Panel de Líderes
+    const pestañasEquipo = document.querySelectorAll('.tab-equipo-only');
+    pestañasEquipo.forEach(btn => {
+        btn.style.display = esLider ? "none" : "inline-block";
+    });
+
+    // Mostrar pestañas exclusivas del Panel de Líderes
+    const pestañasLider = document.querySelectorAll('.btn-lider-only');
+    pestañasLider.forEach(btn => {
+        btn.style.display = esLider ? "inline-block" : "none";
+    });
+
+    // Paneles internos de carga para líderes
     const panelesLider = [
         document.getElementById("leader-panel"),
         document.getElementById("leader-panel-calidad-resumen"),
@@ -141,9 +162,7 @@ function actualizarPanelesLider(rol) {
     ];
 
     panelesLider.forEach(panel => {
-        if (panel) {
-            panel.style.display = esLider ? "block" : "none";
-        }
+        if (panel) panel.style.display = esLider ? "block" : "none";
     });
 }
 
@@ -174,16 +193,23 @@ function validarAcceso(event) {
             document.getElementById("team-display").innerText = data.equipo;
             document.getElementById("role-display").innerText = data.rol.toUpperCase();
 
+            // Configurar vistas según el rol
             actualizarPanelesLider(data.rol);
 
-            // Primero cambiar la pestaña activa
-            const firstTabBtn = document.querySelector('.tab-btn');
-            cambiarPestana('nomina', { currentTarget: firstTabBtn });
+            if (data.rol === "lider") {
+                // Para el Panel de Líderes, la primera pestaña por defecto es 'contactos'
+                const firstLiderTabBtn = document.getElementById('btn-tab-contactos');
+                cambiarPestana('contactos', { currentTarget: firstLiderTabBtn });
+            } else {
+                // Para Equipos Operativos, la primera pestaña por defecto es 'nomina'
+                const firstTabBtn = document.getElementById('btn-tab-nomina');
+                cambiarPestana('nomina', { currentTarget: firstTabBtn });
+                cargarNomina(data.equipo);
+            }
 
-            // Luego cargar los datos del equipo logueado
-            cargarNomina(data.equipo);
             cargarReporte();
             cargarInfoCampana(data.equipo);
+            renderizarContactos();
         } else {
             alert("❌ Error: " + data.message);
         }
@@ -209,7 +235,108 @@ function cerrarSesion() {
 }
 
 // ==========================================
-// 4. MÓDULOS Y REPORTES (LOGUEOS, CAMPAÑA, CALIDAD)
+// 4. SUBPESTAÑAS POR MES Y TABLAS DINÁMICAS CON EDICIÓN
+// ==========================================
+function inicializarSubpestanasMes(modulo) {
+    const contenedor = document.getElementById(`meses-${modulo}`);
+    if (!contenedor) return;
+
+    contenedor.innerHTML = "";
+    MESES.forEach(mes => {
+        const btn = document.createElement("button");
+        btn.className = `subtab-btn ${mesActivoGlobal[modulo] === mes ? 'active' : ''}`;
+        btn.innerText = mes;
+        btn.onclick = (e) => cambiarMes(modulo, mes, e);
+        contenedor.appendChild(btn);
+    });
+
+    if (!document.getElementById(`body-${modulo}`).hasChildNodes()) {
+        agregarFilaModulo(modulo);
+    }
+}
+
+function cambiarMes(modulo, mes, event) {
+    mesActivoGlobal[modulo] = mes;
+    const parentContainer = document.getElementById(`meses-${modulo}`);
+    if (parentContainer) {
+        parentContainer.querySelectorAll('.subtab-btn').forEach(btn => btn.classList.remove('active'));
+    }
+    if (event && event.currentTarget) {
+        event.currentTarget.classList.add('active');
+    }
+}
+
+function agregarFilaModulo(modulo, data = {}) {
+    const tbody = document.getElementById(`body-${modulo}`);
+    if (!tbody) return;
+
+    const hoy = new Date().toISOString().split('T');
+    const liderActual = document.getElementById("user-display")?.innerText || "Líder";
+    const tr = document.createElement("tr");
+
+    if (modulo === 'novedades') {
+        tr.innerHTML = `
+            <td><input type="date" class="form-control form-control-sm" value="${data.fecha || hoy}"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.jornada || ''}" placeholder="Ej: 08:00 a 16:00"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.lider || liderActual}" readonly></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.novedades || ''}" placeholder="Escribir novedad..."></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.obs || ''}" placeholder="Observaciones..."></td>
+            <td class="text-center">
+                <button class="btn btn-sm btn-outline-primary me-1" onclick="alternarEdicionFila(this)">✏️ Editar</button>
+                <button class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">Eliminar</button>
+            </td>
+        `;
+    } else if (['adicionales-sj', 'adicionales-noa', 'adicionales-ban'].includes(modulo)) {
+        tr.innerHTML = `
+            <td><input type="date" class="form-control form-control-sm" value="${data.fecha || hoy}"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${data.horas || 2}" min="1" max="12"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.asesor || ''}" placeholder="Nombre Asesor"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.motivo || ''}" placeholder="Motivo / Tarea realizada"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.lider || liderActual}" readonly></td>
+            <td class="text-center">
+                <button class="btn btn-sm btn-outline-primary me-1" onclick="alternarEdicionFila(this)">✏️ Editar</button>
+                <button class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">Eliminar</button>
+            </td>
+        `;
+    } else if (modulo === 'proyectado') {
+        tr.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm" value="${data.equipo || 'NATURGY BAN CAU'}" placeholder="Equipo"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${data.proyectadas || 160}" min="0"></td>
+            <td><input type="number" class="form-control form-control-sm" value="${data.reales || 158}" min="0"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.desviacion || '-2 hs'}" placeholder="Desviación"></td>
+            <td><input type="text" class="form-control form-control-sm" value="${data.obs || ''}" placeholder="Observaciones..."></td>
+            <td class="text-center">
+                <button class="btn btn-sm btn-outline-primary me-1" onclick="alternarEdicionFila(this)">✏️ Editar</button>
+                <button class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">Eliminar</button>
+            </td>
+        `;
+    }
+
+    tbody.prepend(tr);
+}
+
+function alternarEdicionFila(btn) {
+    const tr = btn.closest('tr');
+    const inputs = tr.querySelectorAll('input, select');
+    const estaEditando = btn.innerText.includes('Guardar');
+
+    if (estaEditando) {
+        inputs.forEach(input => {
+            if (!input.hasAttribute('readonly')) {
+                input.setAttribute('disabled', 'disabled');
+            }
+        });
+        btn.innerText = '✏️ Editar';
+        btn.className = 'btn btn-sm btn-outline-primary me-1';
+    } else {
+        inputs.forEach(input => input.removeAttribute('disabled'));
+        btn.innerText = '💾 Guardar';
+        btn.className = 'btn btn-sm btn-success me-1';
+    }
+}
+
+// ==========================================
+// 5. MÓDULOS DE REPORTES Y CALIDAD
 // ==========================================
 function cargarInfoCampana(equipo) {
     const container = document.getElementById("canva-container");
@@ -251,15 +378,13 @@ function subirArchivo() {
     const fileInput = document.getElementById('excelFile');
     const tableContainer = document.getElementById('table-container');
 
-    if (!fileInput || !fileInput.files[0]) {
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
         alert("Por favor, selecciona un archivo de logueo antes de presionar Subir Reporte.");
         return;
     }
 
-    if (!tableContainer) return;
-
     const formData = new FormData();
-    formData.append('file', fileInput.files[0]);
+    formData.append('file', fileInput.files);
 
     tableContainer.innerHTML = '<p class="text-muted">Procesando y actualizando logueos...</p>';
 
@@ -287,69 +412,224 @@ function subirArchivo() {
 function subirArchivoCalidadResumen() {
     const fileInput = document.getElementById("excelCalidadResumenFile");
 
-    if (!fileInput || fileInput.files.length === 0) {
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
         alert("⚠️ Por favor selecciona un archivo Excel para el Resumen de Calidad.");
         return;
     }
 
     const formData = new FormData();
-    formData.append("file", fileInput.files[0]);
+    formData.append("file", fileInput.files);
 
     fetch("/upload_calidad_resumen", {
         method: "POST",
         body: formData
     })
-    .then(async response => {
-        const text = await response.text();
-        try {
-            const data = JSON.parse(text);
-            if (!response.ok || !data.success) {
-                throw new Error(data.message || "Error en el servidor.");
-            }
-            return data;
-        } catch (e) {
-            console.error("Respuesta completa del servidor:", text);
-            throw new Error("El servidor devolvió un error (Código " + response.status + "). Revisa la consola de Python.");
-        }
-    })
+    .then(response => response.json())
     .then(data => {
-        alert("✅ " + data.message);
-        fileInput.value = "";
-        const container = document.getElementById("table-calidad-resumen-container");
-        if (container && data.html_tabla) {
-            container.innerHTML = data.html_tabla;
+        if (data.success) {
+            alert("✅ " + data.message);
+            fileInput.value = "";
+            const container = document.getElementById("table-calidad-resumen-container");
+            if (container && data.html_tabla) {
+                container.innerHTML = data.html_tabla;
+            }
+        } else {
+            alert("❌ Error: " + data.message);
         }
     })
     .catch(error => {
         console.error("Error al subir planilla resumen:", error);
-        alert("❌ Error: " + error.message);
+        alert("❌ Error en la comunicación con el servidor.");
     });
 }
 
-function cambiarColorEstado(selectElement) {
-    selectElement.className = 'select-estado-logueo';
-    const nuevoEstado = selectElement.value;
-    selectElement.classList.add('estado-' + nuevoEstado);
+function subirArchivoCalidadDetalle() {
+    const fileInput = document.getElementById("excelCalidadDetalleFile");
+
+    if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        alert("⚠️ Por favor selecciona un archivo Excel para el Detalle de Calidad.");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", fileInput.files);
+
+    fetch("/upload_calidad_resumen", {
+        method: "POST",
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert("✅ " + data.message);
+            fileInput.value = "";
+            const container = document.getElementById("table-calidad-detalle-container");
+            if (container && data.html_tabla) {
+                container.innerHTML = data.html_tabla;
+            }
+        } else {
+            alert("❌ Error: " + data.message);
+        }
+    })
+    .catch(error => {
+        console.error("Error al subir planilla detalle:", error);
+        alert("❌ Error en la comunicación con el servidor.");
+    });
 }
 
 // ==========================================
-// 5. MODO OSCURO (DARK MODE) Y EVENTOS GLOBAL
+// 6. DIRECTORIO DE CONTACTOS (EXCLUSIVO PARA LÍDERES)
+// ==========================================
+const DATOS_CONTACTOS = {
+    noa: {
+        titulo: "Jefes de Guardia NOA",
+        etiqueta: "Guardias Operativas",
+        colorEtiqueta: "#1976d2",
+        bgEtiqueta: "#e3f2fd",
+        border: "#003366",
+        items: [
+            { texto: "calisaya@naturgy.com.ar", tipo: "email" },
+            { texto: "coronelc@naturgy.com.ar", tipo: "email" },
+            { texto: "grilloj@naturgy.com.ar", tipo: "email" },
+            { texto: "taboadaf@naturgy.com.ar", tipo: "email" },
+            { texto: "caboth@naturgy.com.ar", tipo: "email" },
+            { texto: "urgencias_noa@naturgy.com.ar", tipo: "email" }
+        ]
+    },
+    ban: {
+        titulo: "Jefes de Guardia BAN",
+        etiqueta: "Guardias Operativas",
+        colorEtiqueta: "#1976d2",
+        bgEtiqueta: "#e3f2fd",
+        border: "#003366",
+        items: [
+            { texto: "urgencias@naturgy.com.ar", tipo: "email" },
+            { texto: "cvuga@naturgy.com.ar", tipo: "email" },
+            { texto: "rnetto@naturgy.com.ar", tipo: "email" },
+            { texto: "elongo@naturgy.com.ar", tipo: "email" },
+            { texto: "jperalta@naturgy.com.ar", tipo: "email" },
+            { texto: "rnbrizuela@naturgy.com.ar", tipo: "email" },
+            { texto: "federicoedorna@naturgy.com.ar", tipo: "email" },
+            { texto: "dcasina@naturgy.com.ar", tipo: "email" }
+        ]
+    },
+    sanjuan: {
+        titulo: "Naturgy San Juan",
+        etiqueta: "Operación San Juan",
+        colorEtiqueta: "#388e3c",
+        bgEtiqueta: "#e8f5e9",
+        border: "#388e3c",
+        items: [
+            { texto: "mesadeayuda@naturgy.com.ar", tipo: "email" },
+            { texto: "jinfante@naturgy.com.ar", tipo: "email" },
+            { texto: "volarte@naturgy.com.ar", tipo: "email" },
+            { texto: "lpuebla@naturgy.com.ar", tipo: "email" },
+            { texto: "cmarchetti@naturgy.com.ar", tipo: "email" },
+            { texto: "lrodrigo@naturgy.com.ar", tipo: "email" },
+            { texto: "TLNaturgyBA@cat-technologies.com", tipo: "email" }
+        ]
+    },
+    cortes: {
+        titulo: "Corte Luz / Caídas Internet",
+        etiqueta: "Infraestructura & Red",
+        colorEtiqueta: "#d32f2f",
+        bgEtiqueta: "#ffebee",
+        border: "#d32f2f",
+        items: [
+            { texto: "irissi@cat-technologies.com", tipo: "email" },
+            { texto: "networking@cat-technologies.com", tipo: "email" },
+            { texto: "pdesimone@cat-technologies.com", tipo: "email" },
+            { texto: "TKHELPDESKBA@cat-technologies.com", tipo: "email" },
+            { texto: "TLNaturgyBA@cat-technologies.com", tipo: "email" }
+        ]
+    },
+    cyt: {
+        titulo: "CYT-ORION",
+        etiqueta: "Comunicaciones CYT",
+        colorEtiqueta: "#f57c00",
+        bgEtiqueta: "#fff3e0",
+        border: "#f57c00",
+        items: [
+            { texto: "servicio@cytcomunicaciones.com.ar", tipo: "email" },
+            { texto: "comunicaciones@naturgy.com.ar", tipo: "email" },
+            { texto: "TLNaturgyBA@cat-technologies.com", tipo: "email" },
+            { texto: "cmarchetti@naturgy.com.ar", tipo: "email" }
+        ]
+    },
+    soporte_mesas: {
+        titulo: "Mesa CC / Mesa de Ayuda & BI",
+        etiqueta: "Soporte Especial",
+        colorEtiqueta: "#7b1fa2",
+        bgEtiqueta: "#f3e5f5",
+        border: "#7b1fa2",
+        items: [
+            { texto: "Mesa de Ayuda Naturgy (después 18 hs): 11 5511-7656 (Luis González)", tipo: "tel", valor: "1155117656" },
+            { texto: "Incidencias tablero BI: Nuevo incidente", tipo: "info" }
+        ]
+    }
+};
+
+function renderizarContactos() {
+    const contenedor = document.getElementById("contenedor-contactos");
+    if (!contenedor) return;
+
+    contenedor.innerHTML = "";
+
+    Object.keys(DATOS_CONTACTOS).forEach(key => {
+        const grupo = DATOS_CONTACTOS[key];
+
+        let listaItemsHtml = "";
+        grupo.items.forEach(item => {
+            if (item.tipo === "email") {
+                listaItemsHtml += `
+                    <div style="margin-bottom: 6px;">
+                        <a href="mailto:${item.texto}" style="color: #003366; font-weight: bold; font-size: 0.9em; text-decoration: underline;">
+                            ✉️ ${item.texto}
+                        </a>
+                    </div>`;
+            } else if (item.tipo === "tel") {
+                listaItemsHtml += `
+                    <div style="margin-bottom: 6px;">
+                        <a href="tel:${item.valor}" style="color: #2e7d32; font-weight: bold; font-size: 0.9em; text-decoration: underline;">
+                            📞 ${item.texto}
+                        </a>
+                    </div>`;
+            } else {
+                listaItemsHtml += `
+                    <div style="margin-bottom: 6px; color: #333; font-weight: bold; font-size: 0.9em;">
+                        📌 ${item.texto}
+                    </div>`;
+            }
+        });
+
+        const cardHtml = `
+            <div class="card-glosario" style="background: #ffffff; border-left: 5px solid ${grupo.border}; border-radius: 8px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                    <h5 style="color: #003366; font-weight: bold; font-size: 1.05em; margin: 0;">${grupo.titulo}</h5>
+                    <span style="font-size: 0.75em; font-weight: bold; color: ${grupo.colorEtiqueta}; background: ${grupo.bgEtiqueta}; padding: 3px 8px; border-radius: 4px;">${grupo.etiqueta}</span>
+                </div>
+                <div style="display: flex; flex-direction: column; gap: 4px;">
+                    ${listaItemsHtml}
+                </div>
+            </div>
+        `;
+
+        contenedor.innerHTML += cardHtml;
+    });
+}
+
+// ==========================================
+// 7. EVENTOS Y MODO OSCURO
 // ==========================================
 function aplicarTema(esOscuro) {
-    const sunIcon = document.getElementById("theme-icon-sun");
-    const moonIcon = document.getElementById("theme-icon-moon");
     const themeText = document.getElementById("theme-toggle-text");
 
     if (esOscuro) {
         document.body.classList.add("dark-mode");
-        if (sunIcon) sunIcon.style.display = "inline";
-        if (moonIcon) moonIcon.style.display = "none";
         if (themeText) themeText.innerText = "Modo Claro";
         localStorage.setItem("naturgy_theme", "dark");
     } else {
         document.body.classList.remove("dark-mode");
-        if (sunIcon) sunIcon.style.display = "none";
-        if (moonIcon) moonIcon.style.display = "inline";
         if (themeText) themeText.innerText = "Modo Oscuro";
         localStorage.setItem("naturgy_theme", "light");
     }
@@ -361,33 +641,7 @@ function toggleDarkMode() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    // Restaurar tema
     const temaGuardado = localStorage.getItem("naturgy_theme");
     aplicarTema(temaGuardado === "dark");
-
-    // Event Listener para Limpiar Logueos
-    const btnLimpiar = document.getElementById('btnLimpiar');
-    if (btnLimpiar) {
-        btnLimpiar.addEventListener('click', function() {
-            if (confirm('¿Estás seguro de que deseas borrar todos los reportes subidos y empezar de cero?')) {
-                fetch('/limpiar_logueos', { method: 'POST' })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        const contenedorTabla = document.querySelector('.tabla-logueos');
-                        if (contenedorTabla) {
-                            contenedorTabla.innerHTML = '';
-                        } else {
-                            location.reload();
-                        }
-                        alert(data.message);
-                    }
-                })
-                .catch(error => {
-                    console.error('Error al limpiar:', error);
-                    alert('Ocurrió un error al intentar limpiar los datos.');
-                });
-            }
-        });
-    }
+    renderizarContactos();
 });
