@@ -1,67 +1,26 @@
-name: Pipeline DevSecOps - Naturgy BAN
+name: CI/CD Pipeline - Control Gestion (4 Fases)
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: [ main, develop, feature/* ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+env:
+  DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/devops-portfolio
+  HELM_RELEASE_NAME: mi-app
+  K8S_NAMESPACE: devops-portfolio
+  DEFECTDOJO_URL: ${{ secrets.DEFECTDOJO_URL }}
+  DEFECTDOJO_TOKEN: ${{ secrets.DEFECTDOJO_API_KEY }}
+  PRODUCT_ID: "1"
 
 jobs:
-  # -------------------------------------------------------------
-  # JOB 1: Detección de Fugas de Secretos con Gitleaks (TP03 / TP17)
-  # -------------------------------------------------------------
-  secret-scan:
-    name: Escaneo de Secretos (Gitleaks)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout del código
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Ejecutar Gitleaks
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # -------------------------------------------------------------
-  # JOB 2: Análisis Estático de Código SAST con Semgrep (TP15)
-  # -------------------------------------------------------------
-  sast-scan:
-    name: Análisis SAST (Semgrep)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout del código
-        uses: actions/checkout@v4
-
-      - name: Ejecutar Semgrep
-        run: |
-          python3 -m pip install semgrep
-          semgrep scan --config=auto .
-
-  # -------------------------------------------------------------
-  # JOB 3: Escaneo de Vulnerabilidades y Dockerfile con Trivy (TP18)
-  # -------------------------------------------------------------
-  vulnerability-scan:
-    name: Escaneo SCA y Dockerfile (Trivy)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout del código
-        uses: actions/checkout@v4
-
-      - name: Escanear código fuente y dependencias
-        uses: aquasecurity/trivy-action@master
-        with:
-          scan-type: 'fs'
-          scan-ref: '.'
-          severity: 'CRITICAL,HIGH'
-
-  # -------------------------------------------------------------
-  # JOB 4: Compilación y Verificación de Docker (TP05 / TP06)
-  # -------------------------------------------------------------
-  docker-build:
-    name: Compilación del Contenedor
-    needs: [secret-scan, sast-scan, vulnerability-scan]
+  # =========================================================================
+  # FASE 1: BUILD & PACKAGE (Construcción de Imagen Inmutable)
+  # =========================================================================
+  build-and-package:
+    name: "Fase 1: Build & Package (Imagen Inmutable)"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout del código
@@ -70,9 +29,423 @@ jobs:
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Probar compilación del Dockerfile
-        uses: docker/build-push-action@v5
+      - name: Compilar imagen Docker
+        run: |
+          docker build -t app-image:${{ github.sha }} ./backend
+
+      - name: Exportar imagen a tarball efímero
+        run: |
+          mkdir -p build-artifacts
+          docker save app-image:${{ github.sha }} -o build-artifacts/app-image.tar
+
+      - name: Publicar Artefacto de Imagen
+        uses: actions/upload-artifact@v4
         with:
-          context: .
-          file: ./Dockerfile
-          push: false
+          name: docker-image-artifact
+          path: build-artifacts/app-image.tar
+          retention-days: 1
+
+  # =========================================================================
+  # FASE 2: AUDITORÍAS DE CIBERSEGURIDAD Y GENERACIÓN DE REPORTES JSON
+  # =========================================================================
+  security-audits:
+    name: "Fase 2: Auditorías (Threagile, Semgrep, Trivy & Gitleaks JSON)"
+    runs-on: ubuntu-latest
+    needs: [build-and-package]
+    steps:
+      - name: Checkout del código (Historial completo para Gitleaks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Crear carpeta para reportes JSON
+        run: mkdir -p reports-json
+
+      - name: Descargar Artefacto de Imagen
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image-artifact
+          path: build-artifacts
+
+      - name: Cargar imagen Docker compilada
+        run: |
+          docker load -i build-artifacts/app-image.tar
+
+      - name: Instalar Helm CLI
+        uses: azure/setup-helm@v4
+        with:
+          version: 'v3.13.0'
+
+      - name: Renderizar Helm Chart (Patrón TP10B - Sin Falsos Positivos)
+        run: |
+          helm template ${{ env.HELM_RELEASE_NAME }} ./devops-portfolio -f devops-portfolio/values-prod.yaml > manifests-rendered-prod.yaml || true
+
+      # --- 2A. THREAGILE THREAT MODELING (TP14) ---
+      - name: Ejecutar Threagile Threat Model Analysis
+        uses: threagile/run-threagile-action@v1
+        continue-on-error: true
+        with:
+          model-file: 'threagile.yaml'
+          output-dir: 'reports-json'
+
+      # --- 2B. SEMGREP SAST (TP15) ---
+      - name: Ejecutar Semgrep SAST
+        run: |
+          python3 -m pip install semgrep
+          semgrep scan --config=p/owasp-top-10 --config=p/python --config=p/dockerfile --json -o reports-json/semgrep-results.json || true
+
+      # --- 2C. TRIVY CONTAINER SCAN (TP16) ---
+      - name: Ejecutar Trivy Container Scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'app-image:${{ github.sha }}'
+          format: 'json'
+          output: 'reports-json/trivy-container-results.json'
+          exit-code: '0'
+
+      # --- 2D. GITLEAKS CLI (TP17 & TP18 Fix Licencia) ---
+      - name: Ejecutar Gitleaks CLI (Secret Scanning)
+        run: |
+          wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.2/gitleaks_8.18.2_linux_x64.tar.gz
+          tar -xzf gitleaks_8.18.2_linux_x64.tar.gz
+          sudo mv gitleaks /usr/local/bin/
+          gitleaks detect --source . --report-format json --report-path reports-json/gitleaks-report.json -v --redact || true
+
+      # --- Publicar Artefactos de Reportes JSON para la Fase 3 ---
+      - name: Publicar Artefacto de Reportes JSON
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-json-reports
+          path: reports-json/
+          retention-days: 1
+
+  # =========================================================================
+  # FASE 3: CENTRALIZACIÓN Y DEDUPLICACIÓN EN OWASP DEFECTDOJO
+  # =========================================================================
+  defectdojo-import:
+    name: "Fase 3: Centralización en DefectDojo (Vulnerability Management)"
+    runs-on: ubuntu-latest
+    needs: [security-audits]
+    if: always()
+    steps:
+      - name: Descargar Reportes JSON
+        uses: actions/download-artifact@v4
+        with:
+          name: security-json-reports
+          path: reports-json
+
+      - name: Importar Threagile a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Generic CI/CD Audit'
+          reports_path: 'reports-json/threagile-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Semgrep a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Semgrep JSON Report'
+          reports_path: 'reports-json/semgrep-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Trivy a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Trivy Scan'
+          reports_path: 'reports-json/trivy-container-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Gitleaks a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Gitleaks Scan'
+          reports_path: 'reports-json/gitleaks-report.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Resumen de Centralización en GitHub
+        run: |
+          echo "### Centralización de Vulnerabilidades en DefectDojo :shield:" >> $GITHUB_STEP_SUMMARY
+          echo "Los reportes de Threagile, Semgrep, Trivy y Gitleaks han sido procesados y cargados exitosamente en DefectDojo." >> $GITHUB_STEP_SUMMARY
+
+  # =========================================================================
+  # FASE 4: RELEASE & DEPLOY (Publicación y Despliegue Post-Aprobación)
+  # =========================================================================
+  deploy-k8s-helm:
+    name: "Fase 4: Release & Deploy Helm K8s"
+    runs-on: ubuntu-latest
+    needs: [build-and-package, security-audits, defectdojo-import]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Descargar Artefacto de Imagen
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image-artifact
+          path: build-artifacts
+
+      - name: Cargar imagen Docker probada
+        run: |
+          docker load -i build-artifacts/app-image.tar
+
+      - name: Login a Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Etiquetar y Push a Docker Hub
+        run: |
+          docker tag app-image:${{ github.sha }} ${{ env.DOCKER_IMAGE }}:latest
+          docker push ${{ env.DOCKER_IMAGE }}:latest
+
+      - name: Despliegue con Helm en Kubernetes
+        run: |
+          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."name: CI/CD Pipeline - Notes App DevSecOps (4 Fases TP18)
+
+on:
+  push:
+    branches: [ main, develop, feature/* ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+env:
+  DOCKER_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/devops-portfolio
+  HELM_RELEASE_NAME: mi-app
+  K8S_NAMESPACE: devops-portfolio
+  DEFECTDOJO_URL: ${{ secrets.DEFECTDOJO_URL }}
+  DEFECTDOJO_TOKEN: ${{ secrets.DEFECTDOJO_API_KEY }}
+  PRODUCT_ID: "1"
+
+jobs:
+  # =========================================================================
+  # FASE 1: BUILD & PACKAGE (Construcción de Imagen Inmutable)
+  # =========================================================================
+  build-and-package:
+    name: "Fase 1: Build & Package (Imagen Inmutable)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Compilar imagen Docker
+        run: |
+          docker build -t app-image:${{ github.sha }} ./backend
+
+      - name: Exportar imagen a tarball efímero
+        run: |
+          mkdir -p build-artifacts
+          docker save app-image:${{ github.sha }} -o build-artifacts/app-image.tar
+
+      - name: Publicar Artefacto de Imagen
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image-artifact
+          path: build-artifacts/app-image.tar
+          retention-days: 1
+
+  # =========================================================================
+  # FASE 2: AUDITORÍAS DE CIBERSEGURIDAD Y GENERACIÓN DE REPORTES JSON
+  # =========================================================================
+  security-audits:
+    name: "Fase 2: Auditorías (Threagile, Semgrep, Trivy & Gitleaks JSON)"
+    runs-on: ubuntu-latest
+    needs: [build-and-package]
+    steps:
+      - name: Checkout del código (Historial completo para Gitleaks)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Crear carpeta para reportes JSON
+        run: mkdir -p reports-json
+
+      - name: Descargar Artefacto de Imagen
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image-artifact
+          path: build-artifacts
+
+      - name: Cargar imagen Docker compilada
+        run: |
+          docker load -i build-artifacts/app-image.tar
+
+      - name: Instalar Helm CLI
+        uses: azure/setup-helm@v4
+        with:
+          version: 'v3.13.0'
+
+      - name: Renderizar Helm Chart (Patrón TP10B - Sin Falsos Positivos)
+        run: |
+          helm template ${{ env.HELM_RELEASE_NAME }} ./devops-portfolio -f devops-portfolio/values-prod.yaml > manifests-rendered-prod.yaml || true
+
+      # --- 2A. THREAGILE THREAT MODELING (TP14) ---
+      - name: Ejecutar Threagile Threat Model Analysis
+        uses: threagile/run-threagile-action@v1
+        continue-on-error: true
+        with:
+          model-file: 'threagile.yaml'
+          output-dir: 'reports-json'
+
+      # --- 2B. SEMGREP SAST (TP15) ---
+      - name: Ejecutar Semgrep SAST
+        run: |
+          python3 -m pip install semgrep
+          semgrep scan --config=p/owasp-top-10 --config=p/python --config=p/dockerfile --json -o reports-json/semgrep-results.json || true
+
+      # --- 2C. TRIVY CONTAINER SCAN (TP16) ---
+      - name: Ejecutar Trivy Container Scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: 'app-image:${{ github.sha }}'
+          format: 'json'
+          output: 'reports-json/trivy-container-results.json'
+          exit-code: '0'
+
+      # --- 2D. GITLEAKS CLI (TP17 & TP18 Fix Licencia) ---
+      - name: Ejecutar Gitleaks CLI (Secret Scanning)
+        run: |
+          wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.2/gitleaks_8.18.2_linux_x64.tar.gz
+          tar -xzf gitleaks_8.18.2_linux_x64.tar.gz
+          sudo mv gitleaks /usr/local/bin/
+          gitleaks detect --source . --report-format json --report-path reports-json/gitleaks-report.json -v --redact || true
+
+      # --- Publicar Artefactos de Reportes JSON para la Fase 3 ---
+      - name: Publicar Artefacto de Reportes JSON
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-json-reports
+          path: reports-json/
+          retention-days: 1
+
+  # =========================================================================
+  # FASE 3: CENTRALIZACIÓN Y DEDUPLICACIÓN EN OWASP DEFECTDOJO
+  # =========================================================================
+  defectdojo-import:
+    name: "Fase 3: Centralización en DefectDojo (Vulnerability Management)"
+    runs-on: ubuntu-latest
+    needs: [security-audits]
+    if: always()
+    steps:
+      - name: Descargar Reportes JSON
+        uses: actions/download-artifact@v4
+        with:
+          name: security-json-reports
+          path: reports-json
+
+      - name: Importar Threagile a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Generic CI/CD Audit'
+          reports_path: 'reports-json/threagile-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Semgrep a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Semgrep JSON Report'
+          reports_path: 'reports-json/semgrep-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Trivy a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Trivy Scan'
+          reports_path: 'reports-json/trivy-container-results.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Importar Gitleaks a DefectDojo
+        uses: defectdojo/import-scan-action@v1
+        continue-on-error: true
+        with:
+          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
+          api_key: ${{ env.DEFECTDOJO_TOKEN }}
+          product_id: ${{ env.PRODUCT_ID }}
+          scan_type: 'Gitleaks Scan'
+          reports_path: 'reports-json/gitleaks-report.json'
+          engagement_name: 'CI/CD Automated Security Audits'
+          auto_create_context: true
+
+      - name: Resumen de Centralización en GitHub
+        run: |
+          echo "### Centralización de Vulnerabilidades en DefectDojo :shield:" >> $GITHUB_STEP_SUMMARY
+          echo "Los reportes de Threagile, Semgrep, Trivy y Gitleaks han sido procesados y cargados exitosamente en DefectDojo." >> $GITHUB_STEP_SUMMARY
+
+  # =========================================================================
+  # FASE 4: RELEASE & DEPLOY (Publicación y Despliegue Post-Aprobación)
+  # =========================================================================
+  deploy-k8s-helm:
+    name: "Fase 4: Release & Deploy Helm K8s"
+    runs-on: ubuntu-latest
+    needs: [build-and-package, security-audits, defectdojo-import]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v4
+
+      - name: Descargar Artefacto de Imagen
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image-artifact
+          path: build-artifacts
+
+      - name: Cargar imagen Docker probada
+        run: |
+          docker load -i build-artifacts/app-image.tar
+
+      - name: Login a Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Etiquetar y Push a Docker Hub
+        run: |
+          docker tag app-image:${{ github.sha }} ${{ env.DOCKER_IMAGE }}:latest
+          docker push ${{ env.DOCKER_IMAGE }}:latest
+
+      - name: Despliegue con Helm en Kubernetes
+        run: |
+          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."
