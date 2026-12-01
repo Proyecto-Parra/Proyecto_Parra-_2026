@@ -82,7 +82,9 @@ jobs:
 
       - name: Renderizar Helm Chart (Patrón TP10B)
         run: |
-          helm template ${{ env.HELM_RELEASE_NAME }} ./devops-portfolio -f devops-portfolio/values-prod.yaml > manifests-rendered-prod.yaml || true
+          if [ -d "./devops-portfolio" ]; then
+            helm template ${{ env.HELM_RELEASE_NAME }} ./devops-portfolio -f devops-portfolio/values-prod.yaml > manifests-rendered-prod.yaml || true
+          fi
 
       # --- 2A. THREAGILE THREAT MODELING ---
       - name: Ejecutar Threagile Threat Model Analysis
@@ -107,8 +109,8 @@ jobs:
           output: 'reports-json/trivy-container-results.json'
           exit-code: '0'
 
-      # --- 2D. GITLEAKS CLI (Fix para error de Licencia) ---
-      - name: Ejecutar Gitleaks CLI (Secret Scanning)
+      # --- 2D. GITLEAKS CLI (Secret Scanning sin Licencia) ---
+      - name: Ejecutar Gitleaks CLI
         run: |
           wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.2/gitleaks_8.18.2_linux_x64.tar.gz
           tar -xzf gitleaks_8.18.2_linux_x64.tar.gz
@@ -139,7 +141,7 @@ jobs:
           path: reports-json
 
       - name: Importar Threagile a DefectDojo
-        uses: defectdojo/import-scan-action@v1
+        uses: DefectDojo/import-scan-action@v1
         continue-on-error: true
         with:
           defectdojo_url: ${{ env.DEFECTDOJO_URL }}
@@ -151,7 +153,7 @@ jobs:
           auto_create_context: true
 
       - name: Importar Semgrep a DefectDojo
-        uses: defectdojo/import-scan-action@v1
+        uses: DefectDojo/import-scan-action@v1
         continue-on-error: true
         with:
           defectdojo_url: ${{ env.DEFECTDOJO_URL }}
@@ -163,7 +165,7 @@ jobs:
           auto_create_context: true
 
       - name: Importar Trivy a DefectDojo
-        uses: defectdojo/import-scan-action@v1
+        uses: DefectDojo/import-scan-action@v1
         continue-on-error: true
         with:
           defectdojo_url: ${{ env.DEFECTDOJO_URL }}
@@ -175,7 +177,7 @@ jobs:
           auto_create_context: true
 
       - name: Importar Gitleaks a DefectDojo
-        uses: defectdojo/import-scan-action@v1
+        uses: DefectDojo/import-scan-action@v1
         continue-on-error: true
         with:
           defectdojo_url: ${{ env.DEFECTDOJO_URL }}
