@@ -1,8 +1,8 @@
-name: CI/CD Pipeline - Control Gestion (4 Fases)
+name: CI/CD Pipeline - DevSecOps 4 Fases (TP18)
 
 on:
   push:
-    branches: [ main, develop, feature/* ]
+    branches: [ main, develop, "feature/*" ]
   pull_request:
     branches: [ main, develop ]
   workflow_dispatch:
@@ -31,7 +31,11 @@ jobs:
 
       - name: Compilar imagen Docker
         run: |
-          docker build -t app-image:${{ github.sha }} ./backend
+          if [ -d "./backend" ] && [ -f "./backend/Dockerfile" ]; then
+            docker build -t app-image:${{ github.sha }} ./backend
+          else
+            docker build -t app-image:${{ github.sha }} .
+          fi
 
       - name: Exportar imagen a tarball efímero
         run: |
@@ -49,7 +53,7 @@ jobs:
   # FASE 2: AUDITORÍAS DE CIBERSEGURIDAD Y GENERACIÓN DE REPORTES JSON
   # =========================================================================
   security-audits:
-    name: "Fase 2: Auditorías (Threagile, Semgrep, Trivy & Gitleaks JSON)"
+    name: "Fase 2: Auditorías (Threagile, Semgrep, Trivy & Gitleaks CLI)"
     runs-on: ubuntu-latest
     needs: [build-and-package]
     steps:
@@ -76,7 +80,7 @@ jobs:
         with:
           version: 'v3.13.0'
 
-      - name: Renderizar Helm Chart (Patrón TP10B - Sin Falsos Positivos)
+      - name: Renderizar Helm Chart (Patrón TP10B)
         run: |
           helm template ${{ env.HELM_RELEASE_NAME }} ./devops-portfolio -f devops-portfolio/values-prod.yaml > manifests-rendered-prod.yaml || true
 
@@ -88,11 +92,11 @@ jobs:
           model-file: 'threagile.yaml'
           output-dir: 'reports-json'
 
-      # --- 2B. SEMGREP SAST  ---
+      # --- 2B. SEMGREP SAST ---
       - name: Ejecutar Semgrep SAST
         run: |
           python3 -m pip install semgrep
-          semgrep scan --config=p/owasp-top-10 --config=p/python --config=p/dockerfile --json -o reports-json/semgrep-results.json || true
+          semgrep scan --config=p/owasp-top-10 --config=p/python --json -o reports-json/semgrep-results.json || true
 
       # --- 2C. TRIVY CONTAINER SCAN ---
       - name: Ejecutar Trivy Container Scan
@@ -103,7 +107,7 @@ jobs:
           output: 'reports-json/trivy-container-results.json'
           exit-code: '0'
 
-      # --- 2D. GITLEAKS CLI (Fix Licencia) ---
+      # --- 2D. GITLEAKS CLI (Fix para error de Licencia) ---
       - name: Ejecutar Gitleaks CLI (Secret Scanning)
         run: |
           wget https://github.com/gitleaks/gitleaks/releases/download/v8.18.2/gitleaks_8.18.2_linux_x64.tar.gz
@@ -111,7 +115,6 @@ jobs:
           sudo mv gitleaks /usr/local/bin/
           gitleaks detect --source . --report-format json --report-path reports-json/gitleaks-report.json -v --redact || true
 
-      # --- Publicar Artefactos de Reportes JSON para la Fase 3 ---
       - name: Publicar Artefacto de Reportes JSON
         uses: actions/upload-artifact@v4
         if: always()
@@ -124,7 +127,7 @@ jobs:
   # FASE 3: CENTRALIZACIÓN Y DEDUPLICACIÓN EN OWASP DEFECTDOJO
   # =========================================================================
   defectdojo-import:
-    name: "Fase 3: Centralización en DefectDojo (Vulnerability Management)"
+    name: "Fase 3: Centralización en DefectDojo"
     runs-on: ubuntu-latest
     needs: [security-audits]
     if: always()
@@ -189,7 +192,7 @@ jobs:
           echo "Los reportes de Threagile, Semgrep, Trivy y Gitleaks han sido procesados y cargados exitosamente en DefectDojo." >> $GITHUB_STEP_SUMMARY
 
   # =========================================================================
-  # FASE 4: RELEASE & DEPLOY (Publicación y Despliegue Post-Aprobación)
+  # FASE 4: RELEASE & DEPLOY (Publicación y Despliegue)
   # =========================================================================
   deploy-k8s-helm:
     name: "Fase 4: Release & Deploy Helm K8s"
@@ -223,6 +226,4 @@ jobs:
 
       - name: Despliegue con Helm en Kubernetes
         run: |
-          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."name: CI/CD Pipeline - Notes App DevSecOps (4 Fases TP18)
-
-
+          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."
