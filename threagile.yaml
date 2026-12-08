@@ -17,6 +17,7 @@ technical_assets:
     id: nginx-proxy
     description: Proxy inverso Nginx y punto de entrada web
     type: process
+    size: component
     usage: business
     technology: nginx
     internet: true
