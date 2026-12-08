@@ -8,9 +8,10 @@ data_assets:
     description: Datos de usuarios, asistencia y nominas en PostgreSQL
     usage: business
     classification: confidential
+    quantity: many
     integrity: high
     availability: high
-
+    
 technical_assets:
   nginx-proxy:
     id: nginx-proxy
