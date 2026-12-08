@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - DevSecOps 4 Fases (TP18)
+name: CI/CD Pipeline - DevSecOps 4 Fases
 
 on:
   push:
@@ -156,6 +156,7 @@ jobs:
               -F "scan_type=Generic CI/CD Audit" \
               -F "engagement_name=Naturgy Dashboard" \
               -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
               -F "auto_create_context=true" \
               -F "active=true" \
               -F "verified=false"
@@ -177,8 +178,9 @@ jobs:
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/semgrep-results.json" \
               -F "scan_type=Semgrep JSON Report" \
-              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "engagement_name=Naturgy Dashboard" \
               -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
               -F "auto_create_context=true" \
               -F "active=true" \
               -F "verified=false"
@@ -200,8 +202,9 @@ jobs:
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/trivy-container-results.json" \
               -F "scan_type=Trivy Scan" \
-              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "engagement_name=Naturgy Dashboard" \
               -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
               -F "auto_create_context=true" \
               -F "active=true" \
               -F "verified=false"
@@ -223,8 +226,9 @@ jobs:
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/gitleaks-report.json" \
               -F "scan_type=Gitleaks Scan" \
-              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "engagement_name=Naturgy Dashboard" \
               -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
               -F "auto_create_context=true" \
               -F "active=true" \
               -F "verified=false"
@@ -272,3 +276,4 @@ jobs:
 
       - name: Despliegue con Helm en Kubernetes
         run: |
+          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."
