@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - DevSecOps 4 Fases (TP18)
+name: CI/CD Pipeline - DevSecOps 4 Fases
 
 on:
   push:
@@ -140,57 +140,73 @@ jobs:
           name: security-json-reports
           path: reports-json
 
-      - name: Importar Threagile a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Threagile a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Generic CI/CD Audit'
-          reports_path: 'reports-json/threagile-results.json'
-          engagement_name: 'Naturgy Dashboard'
-          auto_create_context: true
-          reimport: true
+        run: |
+          if [ -f "reports-json/threagile-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/threagile-results.json" \
+              -F "scan_type=Generic CI/CD Audit" \
+              -F "engagement_name=Naturgy Dashboard" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/threagile-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Semgrep a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Semgrep a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Semgrep JSON Report'
-          reports_path: 'reports-json/semgrep-results.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          if [ -f "reports-json/semgrep-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/semgrep-results.json" \
+              -F "scan_type=Semgrep JSON Report" \
+              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/semgrep-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Trivy a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Trivy a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Trivy Scan'
-          reports_path: 'reports-json/trivy-container-results.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          if [ -f "reports-json/trivy-container-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/trivy-container-results.json" \
+              -F "scan_type=Trivy Scan" \
+              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/trivy-container-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Gitleaks a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Gitleaks a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Gitleaks Scan'
-          reports_path: 'reports-json/gitleaks-report.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          if [ -f "reports-json/gitleaks-report.json" ]; then
+            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/gitleaks-report.json" \
+              -F "scan_type=Gitleaks Scan" \
+              -F "engagement_name=CI/CD Automated Security Audits" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/gitleaks-report.json; se omite reimportación."
+          fi
 
       - name: Resumen de Centralización en GitHub
         run: |
