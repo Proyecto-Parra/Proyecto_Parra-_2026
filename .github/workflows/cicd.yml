@@ -129,7 +129,7 @@ jobs:
   # FASE 3: CENTRALIZACIÓN Y DEDUPLICACIÓN EN OWASP DEFECTDOJO
   # =========================================================================
   defectdojo-import:
-    name: "Fase 3: Centralización en DefectDojo"
+    name: "Fase 3: Centralización en DefectDojo (Reimport Scan)"
     runs-on: ubuntu-latest
     needs: [security-audits]
     if: always()
@@ -151,6 +151,7 @@ jobs:
           reports_path: 'reports-json/threagile-results.json'
           engagement_name: 'CI/CD Automated Security Audits'
           auto_create_context: true
+          reimport: true
 
       - name: Importar Semgrep a DefectDojo
         uses: DefectDojo/import-scan-action@v1
@@ -163,6 +164,7 @@ jobs:
           reports_path: 'reports-json/semgrep-results.json'
           engagement_name: 'CI/CD Automated Security Audits'
           auto_create_context: true
+          reimport: true
 
       - name: Importar Trivy a DefectDojo
         uses: DefectDojo/import-scan-action@v1
@@ -175,6 +177,7 @@ jobs:
           reports_path: 'reports-json/trivy-container-results.json'
           engagement_name: 'CI/CD Automated Security Audits'
           auto_create_context: true
+          reimport: true
 
       - name: Importar Gitleaks a DefectDojo
         uses: DefectDojo/import-scan-action@v1
@@ -187,11 +190,12 @@ jobs:
           reports_path: 'reports-json/gitleaks-report.json'
           engagement_name: 'CI/CD Automated Security Audits'
           auto_create_context: true
+          reimport: true
 
       - name: Resumen de Centralización en GitHub
         run: |
           echo "### Centralización de Vulnerabilidades en DefectDojo :shield:" >> $GITHUB_STEP_SUMMARY
-          echo "Los reportes de Threagile, Semgrep, Trivy y Gitleaks han sido procesados y cargados exitosamente en DefectDojo." >> $GITHUB_STEP_SUMMARY
+          echo "Los reportes de Threagile, Semgrep, Trivy y Gitleaks han sido procesados y re-importados exitosamente en DefectDojo." >> $GITHUB_STEP_SUMMARY
 
   # =========================================================================
   # FASE 4: RELEASE & DEPLOY (Publicación y Despliegue)
