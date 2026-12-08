@@ -9,8 +9,8 @@ data_assets:
     usage: business
     confidentiality: confidential
     quantity: many
-    integrity: high
-    availability: high
+    integrity: important
+    availability: important
     
 technical_assets:
   nginx-proxy:
