@@ -92,7 +92,18 @@ jobs:
         continue-on-error: true
         with:
           model-file: 'threagile.yaml'
-          output-dir: 'reports-json'
+
+      - name: Copiar JSON de Threagile a reports-json
+        continue-on-error: true
+        run: |
+          mkdir -p reports-json
+          cp threagile/output/*.json reports-json/ 2>/dev/null || true
+          if [ ! -f "reports-json/threagile-results.json" ]; then
+            FIRST_THREAGILE_JSON="$(find threagile/output -maxdepth 1 -name '*.json' 2>/dev/null | head -n 1)"
+            if [ -n "$FIRST_THREAGILE_JSON" ]; then
+              cp "$FIRST_THREAGILE_JSON" reports-json/threagile-results.json
+            fi
+          fi
 
       # --- 2B. SEMGREP SAST ---
       - name: Ejecutar Semgrep SAST
@@ -140,57 +151,101 @@ jobs:
           name: security-json-reports
           path: reports-json
 
-      - name: Importar Threagile a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Threagile a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Generic CI/CD Audit'
-          reports_path: 'reports-json/threagile-results.json'
-          engagement_name: 'Naturgy Dashboard'
-          auto_create_context: true
-          reimport: true
+        run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
+          if [ -f "reports-json/threagile-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/threagile-results.json" \
+              -F "scan_type=Generic CI/CD Audit" \
+              -F "engagement_name=Naturgy Dashboard" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/threagile-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Semgrep a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Semgrep a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Semgrep JSON Report'
-          reports_path: 'reports-json/semgrep-results.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
+          if [ -f "reports-json/semgrep-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/semgrep-results.json" \
+              -F "scan_type=Semgrep JSON Report" \
+              -F "engagement_name=Naturgy Dashboard" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/semgrep-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Trivy a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Trivy a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Trivy Scan'
-          reports_path: 'reports-json/trivy-container-results.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
+          if [ -f "reports-json/trivy-container-results.json" ]; then
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/trivy-container-results.json" \
+              -F "scan_type=Trivy Scan" \
+              -F "engagement_name=Naturgy Dashboard" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/trivy-container-results.json; se omite reimportación."
+          fi
 
-      - name: Importar Gitleaks a DefectDojo
-        uses: DefectDojo/import-scan-action@v1
+      - name: Reimportar Gitleaks a DefectDojo
         continue-on-error: true
-        with:
-          defectdojo_url: ${{ env.DEFECTDOJO_URL }}
-          api_key: ${{ env.DEFECTDOJO_TOKEN }}
-          product_id: ${{ env.PRODUCT_ID }}
-          scan_type: 'Gitleaks Scan'
-          reports_path: 'reports-json/gitleaks-report.json'
-          engagement_name: 'CI/CD Automated Security Audits'
-          auto_create_context: true
-          reimport: true
+        run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
+          if [ -f "reports-json/gitleaks-report.json" ]; then
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
+              -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
+              -F "file=@reports-json/gitleaks-report.json" \
+              -F "scan_type=Gitleaks Scan" \
+              -F "engagement_name=Naturgy Dashboard" \
+              -F "product_id=${PRODUCT_ID}" \
+              -F "product_name=Naturgy Dashboard" \
+              -F "auto_create_context=true" \
+              -F "active=true" \
+              -F "verified=false"
+          else
+            echo "No se encontró reports-json/gitleaks-report.json; se omite reimportación."
+          fi
 
       - name: Resumen de Centralización en GitHub
         run: |
