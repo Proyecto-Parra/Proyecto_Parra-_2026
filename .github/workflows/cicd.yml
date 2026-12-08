@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - DevSecOps 4 Fases
+name: CI/CD Pipeline - DevSecOps 4 Fases (TP18)
 
 on:
   push:
@@ -143,8 +143,14 @@ jobs:
       - name: Reimportar Threagile a DefectDojo
         continue-on-error: true
         run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
           if [ -f "reports-json/threagile-results.json" ]; then
-            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/threagile-results.json" \
               -F "scan_type=Generic CI/CD Audit" \
@@ -160,8 +166,14 @@ jobs:
       - name: Reimportar Semgrep a DefectDojo
         continue-on-error: true
         run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
           if [ -f "reports-json/semgrep-results.json" ]; then
-            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/semgrep-results.json" \
               -F "scan_type=Semgrep JSON Report" \
@@ -177,8 +189,14 @@ jobs:
       - name: Reimportar Trivy a DefectDojo
         continue-on-error: true
         run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
           if [ -f "reports-json/trivy-container-results.json" ]; then
-            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/trivy-container-results.json" \
               -F "scan_type=Trivy Scan" \
@@ -194,8 +212,14 @@ jobs:
       - name: Reimportar Gitleaks a DefectDojo
         continue-on-error: true
         run: |
+          CLEAN_URL="$(printf '%s' "${DEFECTDOJO_URL}" | tr -d '[:space:]')"
+          CLEAN_URL="${CLEAN_URL%/}"
+          if [ -z "$CLEAN_URL" ]; then
+            echo "ERROR: DEFECTDOJO_URL está vacía. Revisa el secret en GitHub Actions."
+            exit 1
+          fi
           if [ -f "reports-json/gitleaks-report.json" ]; then
-            curl --fail-with-body -sS -X POST "${DEFECTDOJO_URL%/}/api/v2/reimport-scan/" \
+            curl --fail-with-body -sS -X POST "${CLEAN_URL}/api/v2/reimport-scan/" \
               -H "Authorization: Token ${DEFECTDOJO_TOKEN}" \
               -F "file=@reports-json/gitleaks-report.json" \
               -F "scan_type=Gitleaks Scan" \
@@ -248,4 +272,3 @@ jobs:
 
       - name: Despliegue con Helm en Kubernetes
         run: |
-          echo "Desplegando Helm Chart '${{ env.HELM_RELEASE_NAME }}' en namespace '${{ env.K8S_NAMESPACE }}'..."
