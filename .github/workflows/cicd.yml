@@ -149,7 +149,7 @@ jobs:
           product_id: ${{ env.PRODUCT_ID }}
           scan_type: 'Generic CI/CD Audit'
           reports_path: 'reports-json/threagile-results.json'
-          engagement_name: 'CI/CD Automated Security Audits'
+          engagement_name: 'Naturgy Dashboard'
           auto_create_context: true
           reimport: true
 
