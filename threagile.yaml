@@ -7,7 +7,7 @@ data_assets:
     id: nomina-y-usuarios
     description: Datos de usuarios, asistencia y nominas en PostgreSQL
     usage: business
-    classification: confidential
+    confidentiality: confidential
     quantity: many
     integrity: high
     availability: high
