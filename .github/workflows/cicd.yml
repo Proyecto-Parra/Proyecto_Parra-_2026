@@ -92,7 +92,18 @@ jobs:
         continue-on-error: true
         with:
           model-file: 'threagile.yaml'
-          output-dir: 'reports-json'
+
+      - name: Copiar JSON de Threagile a reports-json
+        continue-on-error: true
+        run: |
+          mkdir -p reports-json
+          cp threagile/output/*.json reports-json/ 2>/dev/null || true
+          if [ ! -f "reports-json/threagile-results.json" ]; then
+            FIRST_THREAGILE_JSON="$(find threagile/output -maxdepth 1 -name '*.json' 2>/dev/null | head -n 1)"
+            if [ -n "$FIRST_THREAGILE_JSON" ]; then
+              cp "$FIRST_THREAGILE_JSON" reports-json/threagile-results.json
+            fi
+          fi
 
       # --- 2B. SEMGREP SAST ---
       - name: Ejecutar Semgrep SAST

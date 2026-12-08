@@ -1,0 +1,72 @@
+threagile_version: 1.0.0
+title: Naturgy Dashboard
+
+data_assets:
+  nomina-y-usuarios:
+    id: nomina-y-usuarios
+    description: Datos de usuarios, asistencia y nominas en PostgreSQL
+    usage: business
+    classification: confidential
+    integrity: high
+    availability: high
+
+technical_assets:
+  nginx-proxy:
+    id: nginx-proxy
+    description: Proxy inverso Nginx y punto de entrada web
+    type: load-balancer
+    usage: business
+    technology: nginx
+    internet: true
+    machine: virtual
+    encryption: true
+    authentication: none
+    authorization: none
+    data_assets_processed:
+      - nomina-y-usuarios
+    communication_links:
+      flask-app:
+        target: flask-app
+        description: Trafico interno hacia aplicacion Flask
+        protocol: http
+        authentication: none
+        authorization: none
+        data_assets_sent:
+          - nomina-y-usuarios
+
+  flask-app:
+    id: flask-app
+    description: Servidor Flask y procesador de planillas
+    type: process
+    usage: business
+    technology: web-application
+    internet: false
+    machine: container
+    encryption: false
+    authentication: session
+    authorization: session
+    data_assets_processed:
+      - nomina-y-usuarios
+    communication_links:
+      postgres-db:
+        target: postgres-db
+        description: Consulta y escritura en base de datos PostgreSQL
+        protocol: postgresql
+        authentication: credentials
+        authorization: database
+        data_assets_stored:
+          - nomina-y-usuarios
+
+  postgres-db:
+    id: postgres-db
+    description: Base de datos PostgreSQL de usuarios y nominas
+    type: datastore
+    usage: business
+    technology: database
+    internet: false
+    machine: container
+    encryption: true
+    authentication: credentials
+    authorization: database
+    data_assets_stored:
+      - nomina-y-usuarios
