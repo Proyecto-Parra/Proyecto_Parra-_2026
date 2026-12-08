@@ -1,6 +1,6 @@
 threagile_version: 1.0.0
 title: Naturgy Dashboard
-business_criticality: high
+business_criticality: important
 
 data_assets:
   nomina-y-usuarios:
